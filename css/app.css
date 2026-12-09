@@ -244,6 +244,12 @@ body.dropping::after { content: "Drop books to add them"; position: fixed; inset
 .sw[aria-pressed="true"] .dot { box-shadow: 0 0 0 3px var(--accent); }
 .fonts { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--muted) 14%, transparent); font-size: 15px; }
+.linkbtn.small { font-size: 13px; margin-top: 8px; padding: 2px 0; }
+/* Literata is included with BookNest (SIL Open Font License) */
+@font-face { font-family: "Literata"; font-weight: 400; font-style: normal; font-display: swap; src: url("../vendor/fonts/literata-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 400; font-style: italic; font-display: swap; src: url("../vendor/fonts/literata-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 700; font-style: normal; font-display: swap; src: url("../vendor/fonts/literata-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Literata"; font-weight: 700; font-style: italic; font-display: swap; src: url("../vendor/fonts/literata-latin-700-italic.woff2") format("woff2"); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--sheet); }
 .ctl { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 16px; }
 .ctl .grow { flex: 1; }

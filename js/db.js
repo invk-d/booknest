@@ -7,7 +7,7 @@
 //   bookmarks { bookId, items: [{ id, chapter, offset, page, fraction, label, created }] }
 
 const DB_NAME = 'booknest';
-const VERSION = 2;
+const VERSION = 3;
 let dbPromise;
 
 function open() {
@@ -23,6 +23,7 @@ function open() {
         if (!has('covers')) d.createObjectStore('covers');
         if (!has('progress')) d.createObjectStore('progress', { keyPath: 'bookId' });
         if (!has('bookmarks')) d.createObjectStore('bookmarks', { keyPath: 'bookId' });
+        if (!has('fonts')) d.createObjectStore('fonts', { keyPath: 'name' });   // reader-added fonts (Bookerly)
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);

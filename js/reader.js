@@ -5,7 +5,8 @@ import { openText, decodeText } from './textbook.js';
 import { loadPdfJs } from './importer.js';
 import { ENGINE_SOURCE } from './engine.js';
 import { bookFlip } from './flip.js';
-import { esc, ICON, setThemeColor, toast } from './ui.js';
+import { fontFaceCSS, hasBookerly, installBookerly, removeBookerly, registerPreviewFonts } from './fonts.js';
+import { esc, ICON, setThemeColor, toast, confirmDialog } from './ui.js';
 
 export const THEMES = {
   light: { bg: '#ffffff', fg: '#1c1c1e', link: '#3a3a3c', textLink: '#0a60d0', label: 'Light' },
@@ -17,6 +18,8 @@ export const THEMES = {
 export const FONTS = [
   ['original', 'Original', null],
   ['newYork', 'New York', 'ui-serif, "New York", Georgia, serif'],
+  ['literata', 'Literata', '"Literata", Georgia, serif'],
+  ['bookerly', 'Bookerly', '"Bookerly", "Literata", Georgia, serif'],
   ['system', 'San Francisco', '-apple-system, system-ui, sans-serif'],
   ['georgia', 'Georgia', 'Georgia, serif'],
   ['palatino', 'Palatino', 'Palatino, "Palatino Linotype", "Book Antiqua", serif'],
@@ -164,14 +167,19 @@ export async function openReader(record, { onClose, onProgress }) {
     return { bg: t.bg, fg: t.fg, link: t.textLink, font: font[2], fontSize: settings.size, lineHeight: settings.line,
              margin: settings.margin, marginV: 28, justify: settings.justify, hyphenate: settings.hyphenate,
              mode: settings.mode, spread: spreadNow(), gutter: settings.gutter, animate: settings.animate !== false, paraSpacing: settings.paraSpacing,
-             dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t) };
+             dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t), fontFaces: R.fontFaces || '' };
+  }
+  async function refreshFonts() {
+    R.fontFaces = await fontFaceCSS(settings.font);
+    R.bookerly = await hasBookerly();
   }
 
   window.__booknest = msg => {
     if (R.closed) return;
     if (msg.type === 'position') {
       R.offset = msg.offset; R.page = msg.page; R.pageCount = msg.pageCount; R.chapterFrac = msg.fraction;
-      R.overall = overallFor(R.chapter, msg.fraction);
+      // The last page of the last chapter always counts as 100% (and so as finished).
+      R.overall = (msg.atEnd && R.chapter === R.book.spine.length - 1) ? 1 : overallFor(R.chapter, msg.fraction);
       updateLocation();
       updateMarkState();
       persist();
@@ -283,7 +291,9 @@ export async function openReader(record, { onClose, onProgress }) {
   function pdfGo(p, dir) {
     R.pdfPage = Math.max(0, Math.min(p, R.pdf.numPages - 1));
     queueMicrotask(updateMarkState);
-    R.overall = R.pdf.numPages > 1 ? R.pdfPage / (R.pdf.numPages - 1) : 1;
+    // Count the last page on screen, so the final two-page spread reads as 100%.
+    const shown = pdfGroup(R.pdfPage), lastShown = shown[shown.length - 1];
+    R.overall = R.pdf.numPages > 1 ? lastShown / (R.pdf.numPages - 1) : 1;
     updateLocation();
     persist();
     renderPDF(dir);
@@ -361,6 +371,32 @@ export async function openReader(record, { onClose, onProgress }) {
     sh.querySelectorAll('[data-bm]').forEach(b => b.onclick = () => goBookmark(R.bookmarks.find(x => x.id === b.dataset.bm)));
     sh.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { removeBookmarks([b.dataset.del]); renderToc(sh, 'bookmarks'); });
     if (tab === 'contents') sh.querySelector('.toc-row.cur')?.scrollIntoView({ block: 'center' });
+  }
+
+  // ---------- fonts ----------
+  async function chooseFont(id, sh) {
+    settings.font = id;
+    saveSettings(settings);
+    await refreshFonts();
+    applyEngine();
+    renderSettings(sh);
+  }
+  // Bookerly is Amazon's font and can't be included; readers can add their own copy of it.
+  function addBookerly(sh) {
+    const input = document.createElement('input');
+    input.type = 'file'; input.multiple = true; input.hidden = true;
+    document.body.appendChild(input);
+    input.onchange = async () => {
+      const n = await installBookerly(Array.from(input.files || []));
+      input.remove();
+      if (!n) { toast('Those files aren’t fonts. Choose the Bookerly .ttf or .otf files.', 4000); return; }
+      await registerPreviewFonts();
+      await chooseFont('bookerly', sh);
+      toast(`Bookerly added (${n} ${n === 1 ? 'style' : 'styles'})`, 2500);
+    };
+    confirmDialog('Add Bookerly',
+      'Bookerly is Amazon’s font, so it can’t come with BookNest. If you have the Bookerly font files (.ttf or .otf), choose them and BookNest will use them. You can pick several, such as Regular, Italic and Bold. Literata, already included, is a very similar free font.',
+      'Choose Font Files…', false, () => { input.click(); return true; });
   }
 
   // ---------- bookmarks ----------
@@ -511,7 +547,8 @@ export async function openReader(record, { onClose, onProgress }) {
     const sw = (key, t) => `<button class="sw" data-theme-k="${key}" aria-pressed="${st.theme === key}"><span class="dot" style="${key === 'system' ? 'background:linear-gradient(135deg,#fff 50%,#1c1c1e 50%);color:#888' : `background:${t.bg};color:${t.fg}`}">Aa</span>${key === 'system' ? 'Auto' : t.label}</button>`;
     const text = isPDF ? '' : `
       <div class="lbl">Font</div>
-      <div class="fonts">${FONTS.map(f => `<button class="chip" data-font="${f[0]}" aria-pressed="${st.font === f[0]}"${f[2] ? ` style="font-family:${f[2].replace(/"/g, '&quot;')}"` : ''}>${f[1]}</button>`).join('')}</div>
+      <div class="fonts">${FONTS.map(f => `<button class="chip" data-font="${f[0]}" aria-pressed="${st.font === f[0]}"${f[2] ? ` style="font-family:${f[2].replace(/"/g, '&quot;')}"` : ''}>${f[1]}${f[0] === 'bookerly' && !R.bookerly ? ' ＋' : ''}</button>`).join('')}</div>
+      ${R.bookerly ? '<button class="linkbtn small" id="rmBookerly">Remove Bookerly font files</button>' : ''}
       <div class="lbl">Text</div>
       <div class="ctl"><span class="grow">Size</span><span class="v">${st.size} pt</span><span class="stepper"><button id="szDown" aria-label="Smaller text">A−</button><button id="szUp" aria-label="Larger text">A+</button></span></div>
       <div class="ctl"><label for="lnR">Spacing</label><input type="range" id="lnR" min="1.1" max="2.2" step="0.05" value="${st.line}"><span class="v">${st.line.toFixed(2)}</span></div>
@@ -539,7 +576,17 @@ export async function openReader(record, { onClose, onProgress }) {
     };
     $('shDone').onclick = closeSheet;
     sh.querySelectorAll('[data-theme-k]').forEach(b => b.onclick = () => set('theme', b.dataset.themeK, true));
-    sh.querySelectorAll('[data-font]').forEach(b => b.onclick = () => set('font', b.dataset.font, true));
+    sh.querySelectorAll('[data-font]').forEach(b => b.onclick = () => {
+      if (b.dataset.font === 'bookerly' && !R.bookerly) { addBookerly(sh); return; }
+      chooseFont(b.dataset.font, sh);
+    });
+    const rm = sh.querySelector('#rmBookerly');
+    if (rm) rm.onclick = async () => {
+      await removeBookerly();
+      if (st.font === 'bookerly') st.font = 'literata';
+      await chooseFont(st.font, sh);
+      toast('Bookerly font files removed', 2000);
+    };
     sh.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => set('mode', b.dataset.mode, true));
     sh.querySelectorAll('[data-para]').forEach(b => b.onclick = () => set('paraSpacing', b.dataset.para === 'orig' ? null : +b.dataset.para, true));
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
@@ -650,6 +697,8 @@ export async function openReader(record, { onClose, onProgress }) {
       for (const s of R.book.spine) { cumulative.push(total); total += s.size; }
       total = Math.max(1, total);
       R.chapter = Math.min(R.chapter, R.book.spine.length - 1);
+      await refreshFonts();
+      registerPreviewFonts();
       $('rGutter').hidden = !spreadNow();
       await loadChapter(R.chapter, { kind: 'offset', value: R.offset });
     }

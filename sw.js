@@ -1,6 +1,6 @@
 // Offline support: the app's own files are cached so BookNest opens without a connection.
 // Bump VERSION whenever any of these files change, so phones pick up the update.
-const VERSION = 'booknest-v30';
+const VERSION = 'booknest-v31';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/engine.js',
   './js/epub.js',
   './js/flip.js',
+  './js/fonts.js',
   './js/importer.js',
   './js/reader.js',
   './js/textbook.js',
@@ -19,6 +20,10 @@ const ASSETS = [
   './vendor/jszip.min.js',
   './vendor/pdf.min.mjs',
   './vendor/pdf.worker.min.mjs',
+  './vendor/fonts/literata-latin-400-normal.woff2',
+  './vendor/fonts/literata-latin-400-italic.woff2',
+  './vendor/fonts/literata-latin-700-normal.woff2',
+  './vendor/fonts/literata-latin-700-italic.woff2',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

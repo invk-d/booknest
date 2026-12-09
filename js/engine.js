@@ -22,6 +22,7 @@ function engine(flip) {
 
   function buildCSS() {
     var k = metrics(), c = [], imp = '!important', hy = cfg.hyphenate ? 'auto' : 'manual';
+    if (cfg.fontFaces) c.push(cfg.fontFaces);
     c.push('html{-webkit-text-size-adjust:100%' + imp + ';background:' + cfg.bg + imp + ';}');
     c.push('html,body{margin:0' + imp + ';}');
     c.push('body{background:' + cfg.bg + imp + ';color:' + cfg.fg + imp + ';font-size:' + cfg.fontSize + 'px' + imp +
@@ -148,10 +149,15 @@ function engine(flip) {
 
   function report(recompute) {
     if (recompute) offset = firstVisibleOffset();
-    var frac;
-    if (paged()) frac = pageCount > 1 ? page / (pageCount - 1) : 0;
-    else { var mx = scrollMax(); frac = mx > 0 ? Math.min(1, document.documentElement.scrollTop / mx) : 0; }
-    post({ type: 'position', offset: offset, page: page, pageCount: pageCount, fraction: frac });
+    var frac, atEnd;
+    if (paged()) { frac = pageCount > 1 ? page / (pageCount - 1) : 0; atEnd = page >= pageCount - 1; }
+    else {
+      var mx = scrollMax(), top = document.documentElement.scrollTop;
+      atEnd = top >= mx - 2;                       // allow for sub-pixel scrolling
+      frac = mx > 0 ? (atEnd ? 1 : Math.min(1, top / mx)) : 0;
+    }
+    // atEnd: the last page (or the bottom) of this chapter is on screen
+    post({ type: 'position', offset: offset, page: page, pageCount: pageCount, fraction: frac, atEnd: atEnd });
   }
 
   function goToOffset(o) {
@@ -235,6 +241,7 @@ function engine(flip) {
       scrollTimer = setTimeout(function () { report(true); }, 150);
     }, { passive: true });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (cfg) relayout(); });
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { if (cfg) relayout(); });
   }
 
   // ---- page curl ----
@@ -263,6 +270,7 @@ function engine(flip) {
     opts.duration = opts.spread ? 620 : 540;
     var f = flip(opts);
     flipping = f;
+    report(true);   // save the new page now, in case the book is closed mid-animation
     f.done.then(function () { if (flipping === f) flipping = null; report(true); });
   }
 
@@ -293,6 +301,7 @@ function engine(flip) {
     else commit = g.vx > 0.3 || (t < 0.78 && g.vx > -0.3);
     var target = (g.dir > 0) === commit ? 1 : 0;
     var settle = function () { g.ctrl.destroy(); if (!commit) setPage(g.from); };
+    if (commit) report(true);
     var f = { finish: settle };
     flipping = f;
     g.ctrl.play(target, 160 + 300 * Math.abs(target - t), false).then(function () {

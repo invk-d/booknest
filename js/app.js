@@ -56,14 +56,14 @@ const COLLECTIONS = [
     empty: 'No favourites yet.<br>Press and hold any book and choose <b>Add to Favourites</b>.' },
   { id: ':reading', name: 'Currently Reading', icon: 'reading', order: 'recent', books: () => S.books.filter(b => isStarted(b) && !isFinished(b)),
     empty: 'Books you’ve started and not finished appear here.' },
+  { id: TOREAD, name: 'To Read', icon: 'star', books: () => S.books.filter(b => b.toRead),
+    empty: 'Nothing on your To Read list yet.<br>Press and hold any book and choose <b>Add to To Read</b>.' },
   { id: ':recent', name: 'Recently Added', icon: 'added', order: 'added',
     books: () => S.books.slice().sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 25), empty: 'No books yet.' },
   { id: ':unread', name: 'Unread', icon: 'unread', books: () => S.books.filter(b => !isStarted(b) && !isFinished(b)),
     empty: 'You’ve started every book in your library.' },
   { id: ':finished', name: 'Finished', icon: 'finished', books: () => S.books.filter(isFinished),
     empty: 'Books you finish appear here. You can also press and hold a book and choose <b>Mark as Finished</b>.' },
-  { id: TOREAD, name: 'To Read', icon: 'star', books: () => S.books.filter(b => b.toRead),
-    empty: 'Nothing on your To Read list yet.<br>Press and hold any book and choose <b>Add to To Read</b>.' },
 ];
 const collectionById = id => COLLECTIONS.find(c => c.id === id) || null;
 /** "Fiction › Classics" — where a book or folder lives. */
@@ -295,7 +295,12 @@ async function hydrateCovers() {
 }
 
 // ---------- interaction ----------
-function go(folderId) {
+// Each folder/collection you open is a history entry, so going back returns to the previous page:
+// Safari's own swipe-back in a browser tab, and BookNest's edge swipe in the Home Screen app.
+function go(folderId, fromHistory = false) {
+  if (!fromHistory && folderId !== S.folderId) {
+    history.pushState({ folderId, depth: (history.state?.depth || 0) + 1 }, '');
+  }
   S.folderId = folderId;
   S.search = '';
   S.sortOpen = false;
@@ -303,6 +308,61 @@ function go(folderId) {
   setPref('expanded', [...S.expanded]);
   render();
   document.getElementById('scroll')?.scrollTo(0, 0);
+}
+
+const parentOf = id => (isCollection(id) ? null : folderById(id)?.parentId ?? null);
+
+addEventListener('popstate', e => {
+  const id = e.state?.folderId ?? null;
+  if (id && !isCollection(id) && !folderById(id)) { go(null, true); return; }   // folder since deleted
+  go(id, true);
+});
+
+// Home Screen app: iOS gives web apps no swipe-back, so BookNest provides one. Swipe in from the
+// left edge and the page follows your finger; let go past a third (or flick) to go back.
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+if (standalone) {
+  let sw = null;
+  const pane = () => app.querySelector('.detail');
+  document.addEventListener('touchstart', e => {
+    if (reading || e.touches.length !== 1 || !(history.state?.depth > 0)) return;
+    if (document.querySelector('.settings-wrap, .as-wrap, .dlg-wrap, .sortpop')) return;
+    const t = e.touches[0];
+    const edge = S.wide ? (app.querySelector('.sidebar')?.getBoundingClientRect().right || 0) : 0;
+    if (t.clientX - edge > 24 || t.clientX < edge) return;   // must start at the left edge of the page
+    sw = { x0: t.clientX, y0: t.clientY, edge, dx: 0, v: 0, t: Date.now(), active: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!sw) return;
+    const t = e.touches[0], dx = t.clientX - sw.x0, dy = t.clientY - sw.y0;
+    if (!sw.active) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }   // a scroll, not a swipe
+      if (dx < 8) return;
+      sw.active = true;
+    }
+    e.preventDefault();
+    const now = Date.now();
+    sw.v = (Math.max(0, dx) - sw.dx) / Math.max(1, now - sw.t); sw.t = now; sw.dx = Math.max(0, dx);
+    const p = pane();
+    if (p) { p.style.transition = 'none'; p.style.transform = `translateX(${sw.dx}px)`; p.style.boxShadow = '-8px 0 24px rgba(0,0,0,.12)'; }
+  }, { passive: false });
+  const end = () => {
+    if (!sw) return;
+    const g = sw; sw = null;
+    const p = pane();
+    if (!g.active || !p) return;
+    const width = p.getBoundingClientRect().width;
+    const goBack = g.dx > width / 3 || g.v > 0.5;
+    p.style.transition = 'transform .2s ease-out';
+    p.style.transform = goBack ? `translateX(${width}px)` : 'translateX(0)';
+    setTimeout(() => {
+      if (goBack) history.back();
+      const q = pane();
+      if (q) { q.style.transition = ''; q.style.transform = ''; q.style.boxShadow = ''; }
+    }, 200);
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
 }
 
 function bind() {
@@ -321,7 +381,7 @@ function bind() {
   app.querySelectorAll('[data-act="add"]').forEach(b => b.onclick = () => fileInput.click());
   app.querySelectorAll('[data-act="newfolder"]').forEach(b => b.onclick = newFolder);
   const back = document.getElementById('backBtn');
-  if (back) back.onclick = () => go(isCollection(S.folderId) ? null : folderById(S.folderId)?.parentId ?? null);
+  if (back) back.onclick = () => go(parentOf(S.folderId));
   const search = document.getElementById('search');
   if (search) search.oninput = () => {
     S.search = search.value;
@@ -635,11 +695,11 @@ function applyLook() {
 const HOWTO = [
   ['plus', 'Adding books', `<p>Tap <b>+ → Add Books…</b> and choose EPUB, PDF, TXT or Markdown files from the Files app. You can select several at once. New books go into the folder you're viewing.</p><p>Adding a book that's already in your library is recognised and skipped.</p>`],
   ['folderLine', 'Importing a whole folder', `<p>Tap <b>+ → Import Folder…</b>. On iPhone, first open the Files app, press and hold the folder and tap <b>Compress</b>, then choose the .zip it makes. BookNest rebuilds the folder with all its subfolders.</p><p>Import the same folder again later to add only the books that are new.</p>`],
-  ['folderLine', 'Organising folders and books', `<p>Tap <b>+ → New Folder…</b> to make a folder inside the one you're viewing.</p><p><b>Press and hold</b> any book or folder to move, rename or delete it. Deleting only removes it from BookNest; your files in Files aren't touched.</p>`],
+  ['folderLine', 'Organising folders and books', `<p>Tap <b>+ → New Folder…</b> to make a folder inside the one you're viewing.</p><p><b>Press and hold</b> any book or folder to move, rename or delete it. Deleting only removes it from BookNest; your files in Files aren't touched.</p><p>To go back to the previous page, <b>swipe in from the left edge</b> or tap the back button at the top.</p>`],
   ['allBooks', 'Collections', `<p>Collections gather books from every folder: <b>All Books</b>, <b>Favourites</b>, <b>Currently Reading</b>, <b>Recently Added</b>, <b>Unread</b>, <b>Finished</b> and <b>To Read</b>.</p><p>Press and hold a book to <b>Mark as Finished</b> (or not finished).</p>`],
   ['heart', 'Favourites and To Read', `<p>Press and hold a book and choose <b>Add to Favourites</b> or <b>Add to To Read</b>. Books on your To Read list get an orange ribbon on the cover. Choose the same option again to remove it.</p>`],
   ['search', 'Searching your library', `<p>The search box on the main Library page searches every book and folder. Inside a folder or collection, it searches just that one.</p>`],
-  ['reading', 'Reading', `<p>Tap the right or left edge of the page, swipe, or drag a page corner to turn pages. Tap the middle to show or hide the controls.</p><p>Tap <b>Aa</b> for themes, fonts, text size, spacing, margins, paragraph spacing, pages or scrolling, and the page curl.</p><p>BookNest remembers your place in every book.</p>`],
+  ['reading', 'Reading', `<p>Tap the right or left edge of the page, swipe, or drag a page corner to turn pages. Tap the middle to show or hide the controls.</p><p>Tap <b>Aa</b> for themes, fonts, text size, spacing, margins, paragraph spacing, pages or scrolling, and the page curl.</p><p>Fonts include <b>Literata</b>, a free font much like Kindle’s Bookerly. Bookerly itself is Amazon’s font and can’t be included, but if you have its font files you can add them: tap <b>Bookerly ＋</b>.</p><p>BookNest remembers your place in every book.</p>`],
   ['mark', 'Bookmarks', `<p>While reading, tap the <b>bookmark</b> button at the top to bookmark the page; a ribbon shows on bookmarked pages. Tap it again to remove it.</p><p>See all bookmarks under <b>Contents → Bookmarks</b>.</p>`],
   ['find', 'Finding text in a book', `<p>While reading, tap the <b>magnifier</b> and type. Tap a match to jump to it highlighted, then use <b>‹ ›</b> to step through matches.</p>`],
   ['gear', 'Backing up and restoring', `<p>In Settings, tap <b>Back Up Library…</b> and choose <b>Save to Files</b>. The backup holds your folders, book list, reading progress, bookmarks, marks and settings. Book files aren't included.</p><p>To recover, tap <b>Restore from Backup…</b>. Books then show <b>File needed</b>: add them again from Files (all at once is fine) and each goes back into its folder with your place kept.</p>`],
@@ -788,6 +848,7 @@ addEventListener('resize', () => {
   applyAppearance();
   applyLook();
   window.__bnRender = render;
+  history.replaceState({ folderId: null, depth: 0 }, '');
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;
