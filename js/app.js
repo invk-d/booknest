@@ -77,7 +77,8 @@ function descendants(id) { const out = [id]; for (const f of childFolders(id)) o
 
 // ---------- sorting ----------
 const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const stripArticle = t => (t || '').replace(/^(the|a|an)\s+/i, '');
+// Titles sort by their full text: "The Old Switcharoo" files under T.
+const stripArticle = t => t || '';
 const SORTS = [['title', 'Title'], ['author', 'Author'], ['file', 'File Name'], ['added', 'Date Added'], ['recent', 'Recently Read']];
 const textSort = s => ['title', 'author', 'file'].includes(s);
 
@@ -699,7 +700,7 @@ const HOWTO = [
   ['allBooks', 'Collections', `<p>Collections gather books from every folder: <b>All Books</b>, <b>Favourites</b>, <b>Currently Reading</b>, <b>Recently Added</b>, <b>Unread</b>, <b>Finished</b> and <b>To Read</b>.</p><p>Press and hold a book to <b>Mark as Finished</b> (or not finished).</p>`],
   ['heart', 'Favourites and To Read', `<p>Press and hold a book and choose <b>Add to Favourites</b> or <b>Add to To Read</b>. Books on your To Read list get an orange ribbon on the cover. Choose the same option again to remove it.</p>`],
   ['search', 'Searching your library', `<p>The search box on the main Library page searches every book and folder. Inside a folder or collection, it searches just that one.</p>`],
-  ['reading', 'Reading', `<p>Tap the right or left edge of the page, swipe, or drag a page corner to turn pages. Tap the middle to show or hide the controls.</p><p>Tap <b>Aa</b> for themes, fonts, text size, spacing, margins, paragraph spacing, pages or scrolling, and the page curl.</p><p>Fonts include <b>Literata</b>, a free font much like Kindle’s Bookerly. Bookerly itself is Amazon’s font and can’t be included, but if you have its font files you can add them: tap <b>Bookerly ＋</b>.</p><p>BookNest remembers your place in every book.</p>`],
+  ['reading', 'Reading', `<p>Tap the right or left edge of the page, swipe, or drag a page corner to turn pages. Tap the middle to show or hide the controls.</p><p>Tap <b>Aa</b> for themes, fonts, text size, spacing, margins, paragraph spacing, pages or scrolling, and the page curl.</p><p>Fonts include <b>Literata</b>, a book font much like Kindle’s Bookerly.</p><p>BookNest remembers your place in every book.</p>`],
   ['mark', 'Bookmarks', `<p>While reading, tap the <b>bookmark</b> button at the top to bookmark the page; a ribbon shows on bookmarked pages. Tap it again to remove it.</p><p>See all bookmarks under <b>Contents → Bookmarks</b>.</p>`],
   ['find', 'Finding text in a book', `<p>While reading, tap the <b>magnifier</b> and type. Tap a match to jump to it highlighted, then use <b>‹ ›</b> to step through matches.</p>`],
   ['gear', 'Backing up and restoring', `<p>In Settings, tap <b>Back Up Library…</b> and choose <b>Save to Files</b>. The backup holds your folders, book list, reading progress, bookmarks, marks and settings. Book files aren't included.</p><p>To recover, tap <b>Restore from Backup…</b>. Books then show <b>File needed</b>: add them again from Files (all at once is fine) and each goes back into its folder with your place kept.</p>`],
@@ -849,6 +850,7 @@ addEventListener('resize', () => {
   applyLook();
   window.__bnRender = render;
   history.replaceState({ folderId: null, depth: 0 }, '');
+  db.del('fonts', 'Bookerly').catch(() => {});   // Bookerly support was removed
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;

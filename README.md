@@ -9,7 +9,7 @@ An eReader with folders. It runs in Safari and can be added to your iPhone Home 
 - **Add books from the Files app:** EPUB, PDF, TXT and Markdown. On a computer you can also drag files onto the window.
 - **Settings (⋯):** back up and restore; theme, interface text size and accent colour; and a How to Use guide.
 - **Light or dark library:** tap the sun/moon button at the top of the library to choose Light, Dark or Automatic (matches your iPhone).
-- **Sort** by Title (ignoring "The", "A" and "An"), Author (last name first), File Name, Date Added or Recently Read. Grid or list view, and search by title, author or file name.
+- **Sort** by Title, Author (last name first), File Name, Date Added or Recently Read. Grid or list view, and search by title, author or file name.
 - **Collections:** All Books, Favourites, Currently Reading, Recently Added, Unread, Finished and To Read gather books from every folder. Press and hold a book to **Add to Favourites** or **Mark as Finished**. When the phone is open, the sidebar starts with a **Pick up where you left off** card for the book you read last.
 - **Swipe back:** swipe in from the left edge to return to the previous page (in a Safari tab, Safari's own swipe-back works too).
 - **Search:** from the top of the library, it searches every book and folder. Inside a folder or collection, it searches just that.
@@ -17,7 +17,7 @@ An eReader with folders. It runs in Safari and can be added to your iPhone Home 
 - **Remembers where you stopped in every book**, with a "Continue Reading" shelf and a % read bar on each book.
 - **Reader:**
   - Themes: Auto, Light, Sepia, Gray, Dark and Black.
-  - Fonts and text: 11 fonts, including Literata (included, similar to Kindle's Bookerly) and Bookerly from your own font files, plus size, line spacing, margins, justification and hyphenation.
+  - Fonts and text: 10 fonts, including Literata (similar to Kindle's Bookerly), plus size, line spacing, margins, justification and hyphenation.
   - Pages or scrolling, a table of contents and a progress slider.
   - **Bookmarks:** tap the bookmark button to mark the page (a red ribbon shows on bookmarked pages; tap again to remove). See them all under Contents → Bookmarks.
   - **Find:** tap the magnifier to search the whole book. Tap a match to jump to it highlighted, then step through matches with ‹ ›.
