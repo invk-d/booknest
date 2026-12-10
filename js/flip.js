@@ -29,7 +29,7 @@ function bookFlip(o) {
   var A = fwd ? o.from : o.to, B = fwd ? o.to : o.from;
   var spine = spread ? W / 2 : 0, w = spread ? W / 2 : W, R = spine + w;
   var cornerTop = !!o.top, cy = cornerTop ? 0 : H;
-  var hi = o.dark ? 0.07 : 0.3;   // strength of the highlight on the curl
+  var hi = o.dark ? 0.05 : 0.18;   // strength of the highlight on the curl
 
   function el(css) { var e = d.createElement('div'); e.style.cssText = css; return e; }
   function layer() { return el('position:absolute;left:0;top:0;width:' + W + 'px;height:' + H + 'px;'); }
@@ -76,11 +76,8 @@ function bookFlip(o) {
     flap.appendChild(ghost);
   }
   var flapShade = el('position:absolute;left:0;top:0;transform-origin:0 0;');
-  var edgeShade = el('position:absolute;left:0;top:0;transform-origin:0 0;');
   flapWrap.appendChild(flap); flapWrap.appendChild(flapShade);
   root.appendChild(flapWrap);
-  // 6. soft shadow of the folded flap on the page beneath it
-  var dropWrap = layer(); dropWrap.appendChild(edgeShade); root.insertBefore(dropWrap, flapWrap);
 
   o.host.appendChild(root);
 
@@ -116,7 +113,7 @@ function bookFlip(o) {
     var nx = R - px, ny = cy - py, len = Math.hypot(nx, ny);
     var leaf = [[spine, 0], [R, 0], [R, H], [spine, H]];
     if (len < 0.5) {
-      clipTo(front, leaf); clipTo(flapWrap, []); clipTo(castWrap, []); clipTo(dropWrap, []);
+      clipTo(front, leaf); clipTo(flapWrap, []); clipTo(castWrap, []);
       return;
     }
     nx /= len; ny /= len;
@@ -132,7 +129,6 @@ function bookFlip(o) {
     clipTo(front, keep);
     clipTo(castWrap, lifted);
     clipTo(flapWrap, flapPoly);
-    clipTo(dropWrap, keep);
 
     // The back of the sheet: mirror about the spine, then reflect across the fold.
     var a11 = -r11, a12 = r12, a21 = -r12, a22 = r22;
@@ -143,13 +139,9 @@ function bookFlip(o) {
 
     var curl = Math.min(len * 0.45, w * 0.42) + 6;
     strip(flapShade, mx, my, fx, fy, nx, ny, -1, curl,
-      'linear-gradient(to bottom,rgba(0,0,0,.22) 0%,rgba(255,255,255,' + hi + ') 16%,rgba(255,255,255,0) 42%,rgba(0,0,0,.05) 78%,rgba(0,0,0,.14) 100%)');
-    strip(cast, mx, my, fx, fy, nx, ny, 1, Math.min(len * 0.35, 70) + 4,
-      'linear-gradient(to bottom,rgba(0,0,0,.38),rgba(0,0,0,.12) 35%,rgba(0,0,0,0))');
-    // shadow just beyond the flap's outer edge, on the page it lies over
-    var reach = 0; for (var i = 0; i < flapPoly.length; i++) reach = Math.max(reach, -((flapPoly[i][0] - mx) * nx + (flapPoly[i][1] - my) * ny));
-    strip(edgeShade, mx - nx * reach, my - ny * reach, fx, fy, nx, ny, -1, 22,
-      'linear-gradient(to bottom,rgba(0,0,0,.16),rgba(0,0,0,0))');
+      'linear-gradient(to bottom,rgba(0,0,0,.10) 0%,rgba(255,255,255,' + hi + ') 14%,rgba(255,255,255,0) 40%,rgba(0,0,0,0) 80%,rgba(0,0,0,.05) 100%)');
+    strip(cast, mx, my, fx, fy, nx, ny, 1, Math.min(len * 0.3, 48) + 4,
+      'linear-gradient(to bottom,rgba(0,0,0,.16),rgba(0,0,0,.05) 40%,rgba(0,0,0,0))');
   }
 
   function pathPoint(t) {   // automatic turns: the corner sweeps across with a slight lift
