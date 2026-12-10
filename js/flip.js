@@ -137,11 +137,18 @@ function bookFlip(o) {
     var e = a11 * left + tx - left, f = a21 * left + ty;
     flap.style.transform = 'matrix(' + a11 + ',' + a21 + ',' + a12 + ',' + a22 + ',' + e + ',' + f + ')';
 
-    var curl = Math.min(len * 0.45, w * 0.42) + 6;
+    // Shading only near the fold, and every band fades all the way to nothing, so no edge or
+    // rectangle shows. The flap's shading is sized to the flap itself (how far it reaches from the
+    // fold), so it is always fully clear before the flap's outer edge.
+    var reach = 0;
+    for (var i = 0; i < flapPoly.length; i++) reach = Math.max(reach, -((flapPoly[i][0] - mx) * nx + (flapPoly[i][1] - my) * ny));
+    var curl = Math.max(16, Math.min(reach, w * 0.45));
     strip(flapShade, mx, my, fx, fy, nx, ny, -1, curl,
-      'linear-gradient(to bottom,rgba(0,0,0,.10) 0%,rgba(255,255,255,' + hi + ') 14%,rgba(255,255,255,0) 40%,rgba(0,0,0,0) 80%,rgba(0,0,0,.05) 100%)');
-    strip(cast, mx, my, fx, fy, nx, ny, 1, Math.min(len * 0.3, 48) + 4,
-      'linear-gradient(to bottom,rgba(0,0,0,.16),rgba(0,0,0,.05) 40%,rgba(0,0,0,0))');
+      'linear-gradient(to bottom,rgba(0,0,0,.08) 0%,rgba(0,0,0,.03) 5%,rgba(255,255,255,' + hi + ') 12%,' +
+      'rgba(255,255,255,' + (hi * 0.45).toFixed(3) + ') 26%,rgba(255,255,255,' + (hi * 0.12).toFixed(3) + ') 42%,rgba(255,255,255,0) 60%,rgba(255,255,255,0) 100%)');
+    // the shadow on the page underneath, eased so it melts away rather than ending in a line
+    strip(cast, mx, my, fx, fy, nx, ny, 1, Math.min(len * 0.35, 60) + 6,
+      'linear-gradient(to bottom,rgba(0,0,0,.13) 0%,rgba(0,0,0,.085) 15%,rgba(0,0,0,.045) 35%,rgba(0,0,0,.015) 60%,rgba(0,0,0,0) 100%)');
   }
 
   function pathPoint(t) {   // automatic turns: the corner sweeps across with a slight lift
