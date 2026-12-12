@@ -17,9 +17,12 @@ function engine(flip) {
     var vw = window.innerWidth, vh = window.innerHeight, m = cfg.margin, cols = 1;
     if (paged() && cfg.spread) { cols = 2; m = Math.max(m, cfg.gutter / 2); }
     var colW = cols === 2 ? vw / 2 - 2 * m : vw - 2 * m;
-    // Top/bottom page margins: together they give up one line's height, so each page holds one more line.
-    var mv = Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2);
-    return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: mv };
+    // Top/bottom page margins. Together they give up one line's height (one more line per page).
+    // Most of the space goes above the text: below the last line there is usually some leftover
+    // space anyway, so an even split made pages look top-heavy. The reader adds no strip below.
+    var total = 2 * Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2) + 10;
+    var mvB = 4, mv = total - mvB;
+    return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: mv, mvB: mvB };
   }
 
   function buildCSS() {
@@ -41,10 +44,10 @@ function engine(flip) {
     c.push('::selection{background:' + cfg.link + '55;}');
     c.push('::highlight(bnfind){background-color:#ffd60a;color:#000;}');
     if (paged()) {
-      c.push('img,svg,video{max-height:' + Math.max(50, k.vh - 2 * k.mv - 8) + 'px' + imp + ';object-fit:contain;}');
+      c.push('img,svg,video{max-height:' + Math.max(50, k.vh - k.mv - k.mvB - 8) + 'px' + imp + ';object-fit:contain;}');
       c.push('html{height:100%' + imp + ';overflow:hidden' + imp + ';touch-action:none;}');
       c.push('body{box-sizing:border-box' + imp + ';width:' + k.vw + 'px' + imp + ';height:' + k.vh + 'px' + imp +
-             ';max-width:none' + imp + ';padding:' + k.mv + 'px ' + k.m + 'px' + imp +
+             ';max-width:none' + imp + ';padding:' + k.mv + 'px ' + k.m + 'px ' + k.mvB + 'px' + imp +
              ';-webkit-column-width:' + (k.colW - 1) + 'px' + imp + ';column-width:' + (k.colW - 1) + 'px' + imp +
              ';-webkit-column-count:' + k.cols + imp + ';column-count:' + k.cols + imp +
              ';-webkit-column-gap:' + k.gap + 'px' + imp + ';column-gap:' + k.gap + 'px' + imp +
@@ -123,7 +126,7 @@ function engine(flip) {
   function firstVisibleOffset() {
     var k = metrics();
     var xs = paged() ? [k.m + 2, k.m + k.colW / 3] : [k.m + 2, k.vw / 3];
-    var y0 = paged() ? k.mv + 2 : 4, y1 = paged() ? k.vh - k.mv : k.vh;
+    var y0 = paged() ? k.mv + 2 : 4, y1 = paged() ? k.vh - k.mvB : k.vh;
     for (var y = y0; y < y1; y += 8) {
       for (var i = 0; i < xs.length; i++) {
         var r = caretAt(xs[i], y);
