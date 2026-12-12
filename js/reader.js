@@ -29,7 +29,7 @@ export const FONTS = [
 ];
 // Space between paragraphs, in ems. 'orig' keeps the book's own spacing.
 const PARA = [['orig', 'Original'], [0, 'None'], [0.5, 'Small'], [1, 'Medium'], [1.6, 'Large']];
-const DEFAULTS = { theme: 'system', font: 'newYork', size: 19, line: 1.5, margin: 24, justify: true, hyphenate: true, mode: 'paged', spread: true, gutter: 64, animate: true, paraSpacing: null };
+const DEFAULTS = { theme: 'system', font: 'newYork', size: 19, line: 1.5, margin: 24, justify: true, hyphenate: true, mode: 'paged', spread: true, gutter: 64, animate: true, paraSpacing: null, samePages: true };
 
 function loadSettings() {
   try {
@@ -171,7 +171,25 @@ export async function openReader(record, { onClose, onProgress }) {
              margin: settings.margin, marginV: 28, justify: settings.justify, hyphenate: settings.hyphenate,
              mode: settings.mode, spread: spreadNow(), gutter: settings.gutter, animate: settings.animate !== false, paraSpacing: settings.paraSpacing,
              dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t), fontFaces: R.fontFaces || '',
-             vshift: R.vshift || 0, ...stageInsets() };
+             vshift: R.vshift || 0, pageLock: pageLock(), ...stageInsets() };
+  }
+  // Same pages open and closed: remember the page size on the outer screen and on each half of
+  // the inner screen, and once both are known (and close enough), lay pages out at a size
+  // that fits both.
+  function pageLock() {
+    if (settings.mode !== 'paged' || settings.samePages === false) return null;
+    const w = stage.clientWidth, h = stage.clientHeight, spread = spreadNow();
+    if (!w || !h) return null;
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('booknest.pageSizes') || '{}') || {}; } catch (e) { s = {}; }
+    let here = null;
+    if (spread) { if (!(s.single && h < s.single.h * 0.75)) here = s.spread = { w: w / 2, h }; }  // skip a phone turned sideways
+    else if (h > w) here = s.single = { w, h };
+    if (here) { try { localStorage.setItem('booknest.pageSizes', JSON.stringify(s)); } catch (e) { /* ignore */ } }
+    if (!here || !s.single || !s.spread) return null;
+    const near = (a, b) => Math.max(a, b) / Math.min(a, b) <= 1.33;
+    if (!near(s.single.w, s.spread.w) || !near(s.single.h, s.spread.h)) return null;
+    return { single: s.single, spread: s.spread };
   }
   // How far the page area sits from the top and bottom of the screen, so the engine can
   // balance the space above and below the text.
@@ -559,7 +577,8 @@ export async function openReader(record, { onClose, onProgress }) {
       <div class="lbl">iPhone Duo</div>
       <div class="ctl"><span class="grow">Two-page spread when unfolded</span><button class="toggle" role="switch" id="spT" aria-checked="${st.spread}" aria-label="Two-page spread when unfolded"></button></div>
       ${st.spread && !isPDF ? `<div class="ctl"><label for="guR">Center gutter</label><input type="range" id="guR" min="24" max="140" step="4" value="${st.gutter}"><span class="v">${st.gutter} pt</span></div>` : ''}
-      <p class="hint">When the phone is unfolded (or turned sideways), pages show side by side like a printed book. The gutter keeps text away from the fold.</p>`;
+      ${isPDF ? '' : `<div class="ctl"><span class="grow">Same pages open and closed</span><button class="toggle" role="switch" id="spS" aria-checked="${st.samePages !== false}" aria-label="Same pages open and closed"></button></div>`}
+      <p class="hint">When the phone is unfolded (or turned sideways), pages show side by side like a printed book. The gutter keeps text away from the fold.${isPDF ? '' : ' With “Same pages open and closed” on, each page holds exactly the same text on the outer screen as on either half of the inner screen, so folding never re-flows the page you’re on. It takes effect once you’ve read with the phone both open and closed.'}</p>`;
     const set = (k, v, rerender) => {
       st[k] = v; saveSettings(st); applyChromeTheme();
       if (isPDF) renderPDF(); else applyEngine();
@@ -578,6 +597,7 @@ export async function openReader(record, { onClose, onProgress }) {
     on('hyT', () => set('hyphenate', !st.hyphenate, true));
     on('spT', () => set('spread', !st.spread, true));
     on('anT', () => set('animate', st.animate === false, true));
+    on('spS', () => set('samePages', st.samePages === false, true));
     const live = (id, k, fmt) => {
       const r = $(id); if (!r) return;
       let t;

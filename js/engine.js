@@ -21,7 +21,24 @@ function engine(flip) {
     // They start out even; balanceMargins() then nudges the text up or down (cfg.vshift) so that
     // on a full page the space above the first line matches the space below the last line,
     // counted from the edges of the screen.
-    var total = 2 * Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2) + 10, half = total / 2;
+    var total = 2 * Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2) + 10;
+    // Same pages open and closed: the text box is the same size on the outer screen and on each
+    // half of the inner screen (the smaller of the two in each direction), so every page holds
+    // exactly the same lines whether the phone is open or closed. Any extra room becomes margin.
+    var lk = paged() ? cfg.pageLock : null;
+    if (lk) {
+      var here = cols === 2 ? lk.spread : lk.single, pw = vw / cols;
+      if (Math.abs(here.w - pw) < 2 && Math.abs(here.h - vh) < 2) {
+        var mS = cfg.margin, mD = Math.max(cfg.margin, cfg.gutter / 2);
+        var W = Math.floor(Math.min(lk.single.w - 2 * mS, lk.spread.w - 2 * mD));
+        var H = Math.floor(Math.min(lk.single.h, lk.spread.h) - total);
+        if (W > 100 && W <= colW + 0.5 && H > 100) {
+          colW = W; m = (pw - W) / 2;
+          total = vh - H;
+        }
+      }
+    }
+    var half = total / 2;
     var d = paged() ? Math.max(-half, Math.min(half, cfg.vshift || 0)) : 0;
     var mv = half + d, mvB = half - d;
     return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: mv, mvB: mvB };
