@@ -170,7 +170,14 @@ export async function openReader(record, { onClose, onProgress }) {
     return { bg: t.bg, fg: t.fg, link: t.textLink, font: font[2], fontSize: settings.size, lineHeight: settings.line,
              margin: settings.margin, marginV: 28, justify: settings.justify, hyphenate: settings.hyphenate,
              mode: settings.mode, spread: spreadNow(), gutter: settings.gutter, animate: settings.animate !== false, paraSpacing: settings.paraSpacing,
-             dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t), fontFaces: R.fontFaces || '' };
+             dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t), fontFaces: R.fontFaces || '',
+             vshift: R.vshift || 0, ...stageInsets() };
+  }
+  // How far the page area sits from the top and bottom of the screen, so the engine can
+  // balance the space above and below the text.
+  function stageInsets() {
+    const r = stage.getBoundingClientRect();
+    return { insetTop: Math.max(0, r.top), insetBottom: Math.max(0, window.innerHeight - r.bottom) };
   }
   async function refreshFonts() {
     R.fontFaces = await fontFaceCSS(settings.font);
@@ -185,7 +192,8 @@ export async function openReader(record, { onClose, onProgress }) {
       updateLocation();
       updateMarkState();
       persist();
-    } else if (msg.type === 'tap') handleTap(msg.x);
+    } else if (msg.type === 'vshift') R.vshift = msg.value;
+    else if (msg.type === 'tap') handleTap(msg.x);
     else if (msg.type === 'swipe') { msg.dir === 'left' ? next() : prev(); }
     else if (msg.type === 'key') onKey({ key: msg.key, preventDefault() {} });
     else if (msg.type === 'link') {

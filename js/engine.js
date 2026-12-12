@@ -18,10 +18,12 @@ function engine(flip) {
     if (paged() && cfg.spread) { cols = 2; m = Math.max(m, cfg.gutter / 2); }
     var colW = cols === 2 ? vw / 2 - 2 * m : vw - 2 * m;
     // Top/bottom page margins. Together they give up one line's height (one more line per page).
-    // Most of the space goes above the text: below the last line there is usually some leftover
-    // space anyway, so an even split made pages look top-heavy. The reader adds no strip below.
-    var total = 2 * Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2) + 10;
-    var mvB = 4, mv = total - mvB;
+    // They start out even; balanceMargins() then nudges the text up or down (cfg.vshift) so that
+    // on a full page the space above the first line matches the space below the last line,
+    // counted from the edges of the screen.
+    var total = 2 * Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2) + 10, half = total / 2;
+    var d = paged() ? Math.max(-half, Math.min(half, cfg.vshift || 0)) : 0;
+    var mv = half + d, mvB = half - d;
     return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: mv, mvB: mvB };
   }
 
@@ -83,6 +85,33 @@ function engine(flip) {
     document.body.style.transform = paged() ? 'translateX(0px)' : 'none';
     void document.body.offsetHeight;
     computePages();
+    if (paged()) balanceMargins();
+  }
+
+  // Measures where the text actually sits and moves it so the gaps above and below match.
+  // The basis is the fullest page of the chapter (the lowest any line reaches); moving the text
+  // keeps the page height the same, so the page breaks don't change.
+  function balanceMargins() {
+    if (pageCount < 2) return;                     // no full page to go by: keep the last value
+    var k = metrics(), L = cfg.fontSize * cfg.lineHeight, r = document.createRange();
+    r.selectNodeContents(document.body);
+    var rects = r.getClientRects(), maxBottom = 0, hs = [];
+    for (var i = 0; i < rects.length; i++) {
+      var rc = rects[i];
+      if (rc.width > 0 && rc.height > 0 && rc.height < L) { maxBottom = Math.max(maxBottom, rc.bottom); hs.push(rc.height); }
+    }
+    if (!hs.length) return;
+    hs.sort(function (a, b) { return a - b; });
+    var halfLeading = (L - hs[hs.length >> 1]) / 2;
+    var above = (cfg.insetTop || 0) + k.mv + halfLeading;
+    var below = (cfg.insetBottom || 0) + k.vh - maxBottom;
+    var next = Math.round((cfg.vshift || 0) + (below - above) / 2);
+    if (Math.abs(next - (cfg.vshift || 0)) < 1) return;
+    cfg.vshift = next;
+    styleEl.textContent = buildCSS();
+    void document.body.offsetHeight;
+    computePages();
+    post({ type: 'vshift', value: next });
   }
 
   function textWalker() { return document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null); }
