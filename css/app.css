@@ -191,8 +191,6 @@ body.dropping::after { content: "Drop books to add them"; position: fixed; inset
           position: fixed; inset: 0; z-index: 40; background: var(--rbg, #fff); color: var(--rfg, #111); font-family: var(--ui); }
 .r-stage { position: absolute; z-index: 1; top: calc(var(--st) + 8px); bottom: calc(var(--sb) + 10px); left: var(--sl); right: var(--sr); overflow: hidden; }
 .r-frame { width: 100%; height: 100%; border: 0; display: block; background: transparent; transition: opacity .15s; }
-/* Scroll mode: the reader screen scrolls a frame as tall as the chapter */
-.r-stage.scrollmode { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 .r-loading, .r-error { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 10px; padding: 24px; opacity: .8; }
 .r-error p { margin: 0; max-width: 40ch; line-height: 1.4; }
 .r-error .btn { justify-self: center; background: var(--rlink); color: var(--rbg); }
@@ -202,9 +200,8 @@ body.dropping::after { content: "Drop books to add them"; position: fixed; inset
 .pdf-spread[data-tint="dark"] canvas, .pdf-spread[data-tint="black"] canvas { filter: invert(.92) hue-rotate(180deg); }
 .pdf-spread[data-tint="gray"] canvas { filter: invert(.8) hue-rotate(180deg); }
 .pdf-spread[data-tint="sepia"] canvas { filter: sepia(.35) brightness(.97); }
-.chrome { position: absolute; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--rbg) 84%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: opacity .2s, visibility 0s; color: var(--rfg); }
-.chrome.hide { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .2s, visibility 0s linear .2s; }
-.reader.scrolling .chrome { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--rbg); }
+.chrome { position: absolute; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--rbg) 84%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: opacity .2s; color: var(--rfg); }
+.chrome.hide { opacity: 0; pointer-events: none; }
 .chrome.top { top: 0; padding: calc(var(--st) + 8px) calc(var(--sr) + 14px) 10px calc(var(--sl) + 14px); display: flex; align-items: center; gap: 10px; }
 .chrome.top .ttl { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; }
 .chrome.top .ttl b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

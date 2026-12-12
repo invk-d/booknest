@@ -170,7 +170,6 @@ export async function openReader(record, { onClose, onProgress }) {
     return { bg: t.bg, fg: t.fg, link: t.textLink, font: font[2], fontSize: settings.size, lineHeight: settings.line,
              margin: settings.margin, marginV: 28, justify: settings.justify, hyphenate: settings.hyphenate,
              mode: settings.mode, spread: spreadNow(), gutter: settings.gutter, animate: settings.animate !== false, paraSpacing: settings.paraSpacing,
-             viewTop: stage.scrollTop, viewH: stage.clientHeight,
              dark: [THEMES.gray, THEMES.dark, THEMES.black].includes(t), fontFaces: R.fontFaces || '' };
   }
   async function refreshFonts() {
@@ -186,10 +185,6 @@ export async function openReader(record, { onClose, onProgress }) {
       updateLocation();
       updateMarkState();
       persist();
-    } else if (msg.type === 'height') {
-      if (isScrollMode() && R.frame) R.frame.style.height = msg.h + 'px';
-    } else if (msg.type === 'scrollTo') {
-      scrollStageTo(msg.y);
     } else if (msg.type === 'tap') handleTap(msg.x);
     else if (msg.type === 'swipe') { msg.dir === 'left' ? next() : prev(); }
     else if (msg.type === 'key') onKey({ key: msg.key, preventDefault() {} });
@@ -231,52 +226,15 @@ export async function openReader(record, { onClose, onProgress }) {
         frame.style.opacity = '1';
       } catch (e) { console.error(e); }
     });
-    if (isScrollMode()) frame.setAttribute('scrolling', 'no');
     frame.srcdoc = html;
     if (R.frame) R.frame.remove();
     R.frame = frame;
     stage.innerHTML = '';
-    stage.scrollTop = 0;
-    applyStageMode();
     stage.appendChild(frame);
   }
 
-  // ---------- scroll mode ----------
-  // The chapter frame is as tall as the chapter and the reader screen (stage) scrolls it, using
-  // iPhone's normal momentum scrolling. iPhone often ignores touch scrolling inside a frame.
-  const isScrollMode = () => !isPDF && settings.mode === 'scroll';
-  function applyStageMode() {
-    const on = isScrollMode();
-    stage.classList.toggle('scrollmode', on);
-    root.classList.toggle('scrolling', on);
-    if (R.frame) {
-      if (on) R.frame.setAttribute('scrolling', 'no'); else R.frame.removeAttribute('scrolling');
-      if (!on) R.frame.style.height = '';
-    }
-    if (!on) stage.scrollTop = 0;
-  }
-  let settleTimer = 0, quietUntil = 0;
-  function scrollStageTo(y) {
-    quietUntil = Date.now() + 700;   // our own scroll: the chapter already knows where it is
-    const dist = Math.abs(stage.scrollTop - y);
-    if (R.ready && dist > 0 && dist <= stage.clientHeight * 1.5) stage.scrollTo({ top: y, behavior: 'smooth' });
-    else stage.scrollTop = y;
-  }
-  // Only once scrolling has settled: tell the chapter what's on screen so it can save your place.
-  stage.addEventListener('scroll', () => {
-    if (!isScrollMode()) return;
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      const api = engineApi();
-      if (!api) return;
-      api.setView(stage.scrollTop, stage.clientHeight);
-      if (Date.now() > quietUntil) api.settle();
-    }, 180);
-  }, { passive: true });
-
   function applyEngine() {
     $('rGutter').hidden = !(spreadNow() && !isPDF);
-    applyStageMode();
     if (R.ready && R.frame?.contentWindow?.BookNest) R.frame.contentWindow.BookNest.apply(engineConfig());
   }
 
