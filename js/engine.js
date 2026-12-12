@@ -17,7 +17,9 @@ function engine(flip) {
     var vw = window.innerWidth, vh = window.innerHeight, m = cfg.margin, cols = 1;
     if (paged() && cfg.spread) { cols = 2; m = Math.max(m, cfg.gutter / 2); }
     var colW = cols === 2 ? vw / 2 - 2 * m : vw - 2 * m;
-    return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: cfg.marginV };
+    // Top/bottom page margins: together they give up one line's height, so each page holds one more line.
+    var mv = Math.max(6, cfg.marginV - (cfg.fontSize * cfg.lineHeight) / 2);
+    return { vw: vw, vh: vh, m: m, cols: cols, colW: colW, gap: 2 * m, mv: mv };
   }
 
   function buildCSS() {

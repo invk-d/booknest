@@ -208,9 +208,9 @@ body.dropping::after { content: "Drop books to add them"; position: fixed; inset
 .chrome.top .ttl span { font-size: 12.5px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbtn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--rlink); flex: none; }
 .cbtn:disabled { opacity: .3; }
-.chrome.bottom { bottom: 0; padding: 12px calc(var(--sr) + 20px) calc(var(--sb) + 14px) calc(var(--sl) + 20px); display: flex; flex-direction: column; gap: 6px; }
-.chrome.bottom input[type=range] { width: 100%; accent-color: var(--rlink); }
-.chrome.bottom .loc { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; opacity: .75; font-variant-numeric: tabular-nums; }
+.chrome.bottom { bottom: 0; padding: 5px calc(var(--sr) + 20px) calc(var(--sb) + 6px) calc(var(--sl) + 20px); display: flex; flex-direction: column; gap: 1px; }
+.chrome.bottom input[type=range] { width: 100%; height: 20px; margin: 0; accent-color: var(--rlink); }
+.chrome.bottom .loc { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 1.2; opacity: .75; font-variant-numeric: tabular-nums; }
 .chrome.bottom .loc span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* bookmark ribbon on a bookmarked page, and the find bar */
