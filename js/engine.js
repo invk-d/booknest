@@ -98,6 +98,7 @@ function engine(flip) {
   function layout() {
     if (!styleEl) { styleEl = document.createElement('style'); (document.head || document.documentElement).appendChild(styleEl); }
     undoTops();
+    laidOutW = window.innerWidth;
     styleEl.textContent = buildCSS();
     page = 0;
     document.body.style.transform = paged() ? 'translateX(0px)' : 'none';
@@ -111,7 +112,7 @@ function engine(flip) {
   // top margin carries over the page break, or the book uses empty paragraphs as blank lines.
   // For every page after the first, blank space above its first line is removed (the margin
   // is zeroed, empty paragraphs are hidden) so all pages start at the same height.
-  var tweaked = [];
+  var tweaked = [], laidOutW = 0;
   function remember(el) {
     for (var i = 0; i < tweaked.length; i++) if (tweaked[i].el === el) return;
     tweaked.push({ el: el, style: el.getAttribute('style') });
@@ -324,6 +325,31 @@ function engine(flip) {
     return offset;
   }
 
+  // First character on the right-hand page of the current spread (null if that page is blank).
+  // Text runs through the pages in order, so it's the first character at or past the middle.
+  function rightPageOffset() {
+    // The frame may already have its new size; the text is still laid out for the old one.
+    var vw = laidOutW || metrics().vw, mid = vw / 2 - 1, w = textWalker(), n, total = 0, r = document.createRange();
+    while ((n = w.nextNode())) {
+      var len = n.nodeValue.length;
+      if (len && n.nodeValue.trim().length) {
+        r.selectNodeContents(n);
+        var rects = r.getClientRects(), reaches = false;
+        for (var j = 0; j < rects.length; j++) if (rects[j].width > 0 && rects[j].right > mid) { reaches = true; break; }
+        if (reaches) {
+          for (var i = 0; i < len; i++) {
+            if (!n.nodeValue[i].trim()) continue;
+            r.setStart(n, i); r.setEnd(n, i + 1);
+            var rc = r.getClientRects()[0];
+            if (rc && rc.width > 0 && rc.left >= mid) return rc.left < vw ? total + i : null;
+          }
+        }
+      }
+      total += len;
+    }
+    return null;
+  }
+
   function pageForRect(rect) { var k = metrics(); return Math.floor((rect.left + page * k.vw + 1) / k.vw); }
   function scrollMax() { return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); }
 
@@ -492,7 +518,15 @@ function engine(flip) {
   }
 
   S.setup = function (config, target) { cfg = config; layout(); bind(); go(target); return true; };
-  S.apply = function (config) { if (flipping) { flipping.finish(); flipping = null; } cfg = config; relayout(); return true; };
+  S.apply = function (config) {
+    if (flipping) { flipping.finish(); flipping = null; }
+    // Folding the phone: carry on from the right-hand page of the spread you were reading.
+    if (cfg && paged() && cfg.spread && config.mode !== 'scroll' && !config.spread) {
+      var right = rightPageOffset();
+      if (right != null) offset = right;
+    }
+    cfg = config; relayout(); return true;
+  };
   S.go = function (t) { go(t); return true; };
   S.next = function () {
     if (paged()) { if (page >= pageCount - 1) return false; turn(page + 1, 1); return true; }
