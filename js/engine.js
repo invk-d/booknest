@@ -80,13 +80,103 @@ function engine(flip) {
 
   function layout() {
     if (!styleEl) { styleEl = document.createElement('style'); (document.head || document.documentElement).appendChild(styleEl); }
+    undoTops();
     styleEl.textContent = buildCSS();
     page = 0;
     document.body.style.transform = paged() ? 'translateX(0px)' : 'none';
     void document.body.offsetHeight;
     computePages();
-    if (paged()) balanceMargins();
+    if (paged()) { fixTops(); balanceMargins(); }
   }
+
+  // ---- Pages start at the top ----
+  // A page that begins with a new paragraph can start lower than the others: the paragraph's
+  // top margin carries over the page break, or the book uses empty paragraphs as blank lines.
+  // For every page after the first, blank space above its first line is removed (the margin
+  // is zeroed, empty paragraphs are hidden) so all pages start at the same height.
+  var tweaked = [];
+  function remember(el) {
+    for (var i = 0; i < tweaked.length; i++) if (tweaked[i].el === el) return;
+    tweaked.push({ el: el, style: el.getAttribute('style') });
+  }
+  function undoTops() {
+    for (var i = tweaked.length - 1; i >= 0; i--) {
+      var t = tweaked[i];
+      if (t.style == null) t.el.removeAttribute('style'); else t.el.setAttribute('style', t.style);
+    }
+    tweaked = [];
+  }
+  function isBlock(el) {
+    var d = getComputedStyle(el).display;
+    return !/^inline|^contents$/.test(d);
+  }
+  function isEmptyBlock(el) {
+    if (el.querySelector('img,svg,video,hr,table,iframe,object')) return false;
+    return !(el.textContent || '').replace(/[\s\u00a0\u200b]+/g, '');
+  }
+  function columnOf(el, step) {
+    var rc = el.getClientRects()[0];
+    return rc ? Math.floor((rc.left + 1) / step) : -1;
+  }
+  function pullUp(node, c, step) {
+    var el = node.nodeType === 1 ? node : node.parentElement, changed = false;
+    while (el && el !== document.body && !isBlock(el)) el = el.parentElement;
+    for (; el && el !== document.body; el = el.parentElement) {
+      if (columnOf(el, step) !== c) break;          // this block started on an earlier page
+      if (parseFloat(getComputedStyle(el).marginTop) > 0) { remember(el); el.style.setProperty('margin-top', '0px', 'important'); changed = true; }
+      for (var sib = el.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (!isEmptyBlock(sib) || getComputedStyle(sib).display === 'none') { if (getComputedStyle(sib).display === 'none') continue; break; }
+        var sc = columnOf(sib, step);
+        if (sc !== -1 && sc !== c) break;
+        remember(sib); sib.style.setProperty('display', 'none', 'important'); changed = true;
+      }
+    }
+    return changed;
+  }
+  // Walks the chapter in reading order. The first line (or image) met in each new column is
+  // that page's top line; when it sits lower than it should, the space above it is removed,
+  // the chapter re-flows, and the walk carries on from there.
+  function fixTops() {
+    var k = metrics(), step = k.vw / k.cols, r = document.createRange(), guard = 0;
+    var start = document.body, seen = 0;
+    outer: while (guard++ < 600) {
+      var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null), n;
+      w.currentNode = start;
+      n = start === document.body ? w.nextNode() : start;
+      for (; n; n = w.nextNode()) {
+        var rects, text = n.nodeType === 3;
+        if (text) {
+          if (!n.nodeValue.replace(/[\s\u00a0\u200b]+/g, '')) continue;
+          r.selectNodeContents(n); rects = r.getClientRects();
+        } else if (/^(img|svg|video)$/i.test(n.localName)) rects = n.getClientRects();
+        else continue;
+        for (var i = 0; i < rects.length; i++) {
+          var rc = rects[i];
+          if (!(rc.width > 0 && rc.height > 0)) continue;
+          var c = Math.floor((rc.left + 1) / step);
+          if (c <= seen) continue;
+          seen = c;
+          var expect = k.mv;
+          if (text) {
+            var lh = parseFloat(getComputedStyle(n.parentElement).lineHeight);
+            if (!(lh > 0)) lh = rc.height * 1.2;
+            expect += Math.max(0, (lh - rc.height) / 2);
+          }
+          if (rc.top - expect > 3 && pullUp(n, c, step)) {
+            void document.body.offsetHeight;
+            // Resume from the start of this block: earlier text is on earlier pages and didn't move.
+            var el = text ? n.parentElement : n;
+            while (el.parentElement && el.parentElement !== document.body && !isBlock(el)) el = el.parentElement;
+            start = el; seen = c - 1;
+            continue outer;
+          }
+        }
+      }
+      break;
+    }
+    computePages();
+  }
+
 
   // Measures where the text actually sits and moves it so the gaps above and below match.
   // The basis is the fullest page of the chapter (the lowest any line reaches); moving the text
