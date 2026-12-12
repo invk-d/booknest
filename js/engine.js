@@ -233,7 +233,8 @@ function engine(flip) {
     var halfLeading = (L - hs[hs.length >> 1]) / 2;
     var above = (cfg.insetTop || 0) + k.mv + halfLeading;
     var below = (cfg.insetBottom || 0) + k.vh - maxBottom;
-    var next = Math.round((cfg.vshift || 0) + (below - above) / 2);
+    // Then 4px higher than even: the text reads better sitting slightly up.
+    var next = Math.round((cfg.vshift || 0) + (below - above) / 2 - 4);
     if (Math.abs(next - (cfg.vshift || 0)) < 1) return;
     cfg.vshift = next;
     styleEl.textContent = buildCSS();
