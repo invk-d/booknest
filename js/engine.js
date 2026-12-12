@@ -118,17 +118,55 @@ function engine(flip) {
     var rc = el.getClientRects()[0];
     return rc ? Math.floor((rc.left + 1) / step) : -1;
   }
-  function pullUp(node, c, step) {
+  function setImp(el, prop, val) { remember(el); el.style.setProperty(prop, val, 'important'); }
+  function hidden(el) { return getComputedStyle(el).display === 'none'; }
+  // The block before the page's first paragraph ends on the previous page. Its bottom margin
+  // (and any empty paragraphs at its end) can be pushed over the page break, so remove them.
+  function trimEnd(el, c, step) {
+    var changed = false;
+    while (el) {
+      if (parseFloat(getComputedStyle(el).marginBottom) > 0) { setImp(el, 'margin-bottom', '0px'); changed = true; }
+      var last = el.lastElementChild;
+      while (last && (hidden(last) || (isBlock(last) && isEmptyBlock(last) && columnOf(last, step) >= c - 1))) {
+        if (!hidden(last)) { setImp(last, 'display', 'none'); changed = true; }
+        last = last.previousElementSibling;
+      }
+      el = last && isBlock(last) ? last : null;
+    }
+    return changed;
+  }
+  function pullUp(node, c, step, gap) {
     var el = node.nodeType === 1 ? node : node.parentElement, changed = false;
     while (el && el !== document.body && !isBlock(el)) el = el.parentElement;
+    // Line breaks (<br>) right before the first text that leave an empty line at the top.
+    var brs = [];
+    for (var x = node; x && x !== el; x = x.parentNode) {
+      var y = x.previousSibling;
+      for (; y; y = y.previousSibling) {
+        if (y.nodeType === 3 && !y.nodeValue.replace(/[\s ​]+/g, '')) continue;
+        if (y.nodeType === 1 && y.localName === 'br') { if (!hidden(y)) brs.push(y); continue; }
+        break;
+      }
+      if (y) break;
+    }
+    // brs is nearest first; the farthest one ends the previous line, so it stays. Each other
+    // one makes an empty line; hide as many as the gap is tall. (Browsers don't report reliable
+    // positions for <br> inside columns, so the gap decides rather than their positions.)
+    var lines = Math.round(gap / (cfg.fontSize * cfg.lineHeight));
+    for (var i = 0; i < brs.length - 1 && i < lines; i++) { setImp(brs[i], 'display', 'none'); changed = true; }
     for (; el && el !== document.body; el = el.parentElement) {
       if (columnOf(el, step) !== c) break;          // this block started on an earlier page
-      if (parseFloat(getComputedStyle(el).marginTop) > 0) { remember(el); el.style.setProperty('margin-top', '0px', 'important'); changed = true; }
+      if (parseFloat(getComputedStyle(el).marginTop) > 0) { setImp(el, 'margin-top', '0px'); changed = true; }
+      if (parseFloat(getComputedStyle(el).paddingTop) > 0 && !parseFloat(getComputedStyle(el).borderTopWidth)) { setImp(el, 'padding-top', '0px'); changed = true; }
       for (var sib = el.previousElementSibling; sib; sib = sib.previousElementSibling) {
-        if (!isEmptyBlock(sib) || getComputedStyle(sib).display === 'none') { if (getComputedStyle(sib).display === 'none') continue; break; }
-        var sc = columnOf(sib, step);
-        if (sc !== -1 && sc !== c) break;
-        remember(sib); sib.style.setProperty('display', 'none', 'important'); changed = true;
+        if (hidden(sib)) continue;
+        if (isBlock(sib) && isEmptyBlock(sib)) {
+          var sc = columnOf(sib, step);
+          if (sc === -1 || sc >= c - 1) { setImp(sib, 'display', 'none'); changed = true; continue; }
+          break;
+        }
+        if (isBlock(sib) && trimEnd(sib, c, step)) changed = true;
+        break;
       }
     }
     return changed;
@@ -148,7 +186,7 @@ function engine(flip) {
         if (text) {
           if (!n.nodeValue.replace(/[\s\u00a0\u200b]+/g, '')) continue;
           r.selectNodeContents(n); rects = r.getClientRects();
-        } else if (/^(img|svg|video)$/i.test(n.localName)) rects = n.getClientRects();
+        } else if (/^(img|svg|video|hr)$/i.test(n.localName)) rects = n.getClientRects();
         else continue;
         for (var i = 0; i < rects.length; i++) {
           var rc = rects[i];
@@ -162,7 +200,7 @@ function engine(flip) {
             if (!(lh > 0)) lh = rc.height * 1.2;
             expect += Math.max(0, (lh - rc.height) / 2);
           }
-          if (rc.top - expect > 3 && pullUp(n, c, step)) {
+          if (rc.top - expect > 3 && pullUp(n, c, step, rc.top - expect)) {
             void document.body.offsetHeight;
             // Resume from the start of this block: earlier text is on earlier pages and didn't move.
             var el = text ? n.parentElement : n;
