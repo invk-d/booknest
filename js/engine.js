@@ -9,6 +9,9 @@ function engine(flip) {
   if (window.BookNest) return;
   var S = {}; window.BookNest = S;
   var cfg = null, page = 0, pageCount = 1, offset = 0, styleEl = null, bound = false, scrollTimer = null, flipping = null;
+  // Scroll mode: this page is as tall as the chapter and doesn't scroll itself; the reader around it
+  // scrolls (iPhone scrolls that reliably). viewTop/viewH say which part of the chapter is on screen.
+  var viewTop = 0, viewH = 0, contentH = 0;
 
   function post(m) { try { window.parent.__booknest(m); } catch (e) {} }
   function paged() { return cfg.mode !== 'scroll'; }
@@ -48,7 +51,7 @@ function engine(flip) {
              ';-webkit-column-gap:' + k.gap + 'px' + imp + ';column-gap:' + k.gap + 'px' + imp +
              ';column-fill:auto' + imp + ';}');
     } else {
-      c.push('html{overflow-y:auto' + imp + ';}');
+      c.push('html{overflow:hidden' + imp + ';height:auto' + imp + ';}');
       c.push('body{box-sizing:border-box' + imp + ';max-width:none' + imp + ';padding:' + (k.mv + 24) + 'px ' + k.m + 'px ' + (k.mv + 80) + 'px' + imp + ';}');
     }
     return c.join('\n');
@@ -78,24 +81,43 @@ function engine(flip) {
     document.body.style.transform = paged() ? 'translateX(0px)' : 'none';
     void document.body.offsetHeight;
     computePages();
+    if (!paged()) postHeight();
+  }
+  function postHeight() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (h !== contentH) { contentH = h; post({ type: 'height', h: h }); }
+  }
+  // Scroll mode: ask the reader to scroll to y (chapter coordinates).
+  function scrollToY(y) {
+    viewTop = Math.max(0, Math.min(y, Math.max(0, contentH - viewH)));
+    post({ type: 'scrollTo', y: viewTop });
   }
 
   function textWalker() { return document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null); }
+  // Index of every text node and where it starts, so positions are looked up instead of
+  // re-reading the whole chapter each time.
+  var tIndex = null;
+  function textIndex() {
+    if (tIndex) return tIndex;
+    var w = textWalker(), n, total = 0, nodes = [], starts = [], at = new Map();
+    while ((n = w.nextNode())) { nodes.push(n); starts.push(total); at.set(n, total); total += n.nodeValue.length; }
+    tIndex = { nodes: nodes, starts: starts, at: at, total: total };
+    return tIndex;
+  }
   function offsetOfNode(node, off) {
-    var w = textWalker(), n, total = 0;
-    while ((n = w.nextNode())) { if (n === node) return total + off; total += n.nodeValue.length; }
-    return total;
+    var s = textIndex().at.get(node);
+    return s === undefined ? textIndex().total : s + off;
   }
   function rangeAtOffset(target) {
-    var w = textWalker(), n, total = 0;
-    while ((n = w.nextNode())) {
-      var len = n.nodeValue.length;
-      if (len > 0 && total + len > target) {
-        var r = document.createRange(), o = Math.max(0, target - total);
+    var ix = textIndex(), lo = 0, hi = ix.nodes.length - 1, i = -1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (ix.starts[mid] <= target) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+    for (i = Math.max(0, i); i < ix.nodes.length; i++) {
+      var n = ix.nodes[i], len = n.nodeValue.length;
+      if (len > 0 && ix.starts[i] + len > target) {
+        var r = document.createRange(), o = Math.max(0, target - ix.starts[i]);
         r.setStart(n, o); r.setEnd(n, Math.min(len, o + 1));
         return r;
       }
-      total += len;
     }
     return null;
   }
@@ -116,12 +138,12 @@ function engine(flip) {
   }
   function visibleNow(rect, k) {
     if (!rect) return false;
-    return paged() ? (rect.right > 0 && rect.left < k.vw) : (rect.bottom > 0 && rect.top < k.vh);
+    return paged() ? (rect.right > 0 && rect.left < k.vw) : (rect.bottom > viewTop && rect.top < viewTop + viewH);
   }
   function firstVisibleOffset() {
     var k = metrics();
     var xs = paged() ? [k.m + 2, k.m + k.colW / 3] : [k.m + 2, k.vw / 3];
-    var y0 = paged() ? k.mv + 2 : 4, y1 = paged() ? k.vh - k.mv : k.vh;
+    var y0 = paged() ? k.mv + 2 : viewTop + 4, y1 = paged() ? k.vh - k.mv : viewTop + viewH;
     for (var y = y0; y < y1; y += 8) {
       for (var i = 0; i < xs.length; i++) {
         var r = caretAt(xs[i], y);
@@ -132,27 +154,27 @@ function engine(flip) {
         }
       }
     }
-    var w = textWalker(), n, total = 0;
-    while ((n = w.nextNode())) {
+    var ix = textIndex();
+    for (var q = 0; q < ix.nodes.length; q++) {
+      var n = ix.nodes[q];
       if (n.nodeValue.trim().length) {
         var rr = document.createRange(); rr.selectNodeContents(n);
         var rects = rr.getClientRects();
-        for (var j = 0; j < rects.length; j++) if (visibleNow(rects[j], k) && rects[j].width > 0) return total;
+        for (var j = 0; j < rects.length; j++) if (visibleNow(rects[j], k) && rects[j].width > 0) return ix.starts[q];
       }
-      total += n.nodeValue.length;
     }
     return offset;
   }
 
   function pageForRect(rect) { var k = metrics(); return Math.floor((rect.left + page * k.vw + 1) / k.vw); }
-  function scrollMax() { return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); }
+  function scrollMax() { return Math.max(0, contentH - viewH); }
 
   function report(recompute) {
     if (recompute) offset = firstVisibleOffset();
     var frac, atEnd;
     if (paged()) { frac = pageCount > 1 ? page / (pageCount - 1) : 0; atEnd = page >= pageCount - 1; }
     else {
-      var mx = scrollMax(), top = document.documentElement.scrollTop;
+      var mx = scrollMax(), top = viewTop;
       atEnd = top >= mx - 2;                       // allow for sub-pixel scrolling
       frac = mx > 0 ? (atEnd ? 1 : Math.min(1, top / mx)) : 0;
     }
@@ -162,30 +184,29 @@ function engine(flip) {
 
   function goToOffset(o) {
     var r = rangeAtOffset(o), rect = r ? rectOf(r) : null;
-    if (!rect) { if (paged()) setPage(o > 0 ? pageCount - 1 : 0); else document.documentElement.scrollTop = 0; report(true); return; }
+    if (!rect) { if (paged()) setPage(o > 0 ? pageCount - 1 : 0); else scrollToY(0); report(true); return; }
     if (paged()) setPage(pageForRect(rect));
-    else document.documentElement.scrollTop = Math.max(0, rect.top + document.documentElement.scrollTop - metrics().mv - 24);
+    else scrollToY(rect.top - metrics().mv - 24);
     offset = o;
     report(false);
   }
 
   function go(t) {
     t = t || { kind: 'start' };
-    var de = document.documentElement;
     if (t.kind === 'offset') { goToOffset(t.value); return; }
     if (t.kind === 'find') { if (find(t.value, t.nth || 0)) return; }
     if (t.kind === 'end') {
-      if (paged()) setPage(pageCount - 1); else de.scrollTop = scrollMax();
+      if (paged()) setPage(pageCount - 1); else scrollToY(scrollMax());
     } else if (t.kind === 'fraction') {
-      if (paged()) setPage(Math.round(t.value * (pageCount - 1))); else de.scrollTop = t.value * scrollMax();
+      if (paged()) setPage(Math.round(t.value * (pageCount - 1))); else scrollToY(t.value * scrollMax());
     } else if (t.kind === 'anchor') {
       var e = document.getElementById(t.value) || document.getElementsByName(t.value)[0];
       if (e) {
         var rect = e.getBoundingClientRect();
-        if (paged()) setPage(pageForRect(rect)); else de.scrollTop = rect.top + de.scrollTop - 24;
+        if (paged()) setPage(pageForRect(rect)); else scrollToY(rect.top - 24);
       }
     } else {
-      if (paged()) setPage(0); else de.scrollTop = 0;
+      if (paged()) setPage(0); else scrollToY(0);
     }
     report(true);
   }
@@ -235,11 +256,7 @@ function engine(flip) {
       post({ type: 'link', href: a.getAttribute('href') });
     }, true);
     document.addEventListener('keydown', function (e) { post({ type: 'key', key: e.key }); });
-    window.addEventListener('scroll', function () {
-      if (!cfg || paged()) return;
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(function () { report(true); }, 150);
-    }, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(function () { if (cfg && !paged()) postHeight(); }).observe(document.body);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (cfg) relayout(); });
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { if (cfg) relayout(); });
   }
@@ -311,20 +328,25 @@ function engine(flip) {
     });
   }
 
-  S.setup = function (config, target) { cfg = config; layout(); bind(); go(target); return true; };
-  S.apply = function (config) { if (flipping) { flipping.finish(); flipping = null; } cfg = config; relayout(); return true; };
+  S.setup = function (config, target) { cfg = config; viewTop = config.viewTop || 0; viewH = config.viewH || innerHeight; layout(); bind(); go(target); return true; };
+  S.apply = function (config) {
+    if (flipping) { flipping.finish(); flipping = null; }
+    cfg = config; viewTop = config.viewTop || 0; viewH = config.viewH || innerHeight;
+    relayout(); return true;
+  };
+  // Scroll mode: the reader reports what's on screen once scrolling has settled.
+  S.setView = function (top, h) { viewTop = top; viewH = h; return true; };
+  S.settle = function () { report(true); return true; };
   S.go = function (t) { go(t); return true; };
   S.next = function () {
     if (paged()) { if (page >= pageCount - 1) return false; turn(page + 1, 1); return true; }
-    var de = document.documentElement;
-    if (de.scrollTop >= scrollMax() - 2) return false;
-    de.scrollTop += window.innerHeight - 60; return true;
+    if (viewTop >= scrollMax() - 2) return false;
+    scrollToY(viewTop + viewH - 60); report(true); return true;
   };
   S.prev = function () {
     if (paged()) { if (page <= 0) return false; turn(page - 1, -1); return true; }
-    var de = document.documentElement;
-    if (de.scrollTop <= 2) return false;
-    de.scrollTop -= window.innerHeight - 60; return true;
+    if (viewTop <= 2) return false;
+    scrollToY(viewTop - viewH + 60); report(true); return true;
   };
   // ---- bookmarks & find ----
   // Is the character at this offset on screen right now?
