@@ -256,8 +256,11 @@ function resumeHTML() {
       <span class="resume-when">${relTime(S.progress[b.id].last)}</span></span></button>`;
 }
 
+// Width of the app's own window (half the screen in Split View, not the whole screen).
+function appWidth() { return document.documentElement.clientWidth || window.innerWidth; }
 function render() {
-  S.wide = window.innerWidth >= 600;
+  S.wide = appWidth() >= 600;
+  lastWide = S.wide;
   const main = `<main class="detail">${headerHTML()}<div class="scroll" id="scroll">${contentsHTML()}</div></main>`;
   if (S.wide) {
     app.innerHTML = `<nav class="sidebar" aria-label="Folders"><div class="navbar"><div class="navrow"><span></span></div><div class="bigtitle">BookNest</div></div>
@@ -774,11 +777,27 @@ async function openBook(id) {
 }
 
 // ---------- start ----------
-let lastWide = null;
-addEventListener('resize', () => {
-  const wide = window.innerWidth >= 600;
-  if (wide !== lastWide && !reading) { lastWide = wide; render(); }
-});
+// Switch between the one-column and two-column library whenever the window changes size:
+// folding/unfolding, rotating, or moving the app into or out of Split View / Slide Over.
+// iOS doesn't always fire 'resize' (or fires it before the new size is in place), so several
+// signals are watched and the width is checked again shortly after each one.
+var lastWide = null, wideTimers = [];
+function checkWide() {
+  if (reading || lastWide === null) return;   // not started yet, or a book is open
+  if ((appWidth() >= 600) !== lastWide) render();
+}
+function onWindowChange() {
+  checkWide();
+  wideTimers.forEach(clearTimeout);
+  wideTimers = [150, 400, 900].map(t => setTimeout(checkWide, t));
+}
+addEventListener('resize', onWindowChange);
+addEventListener('orientationchange', onWindowChange);
+addEventListener('pageshow', onWindowChange);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) onWindowChange(); });
+window.visualViewport?.addEventListener('resize', onWindowChange);
+matchMedia('(min-width: 600px)').addEventListener?.('change', onWindowChange);
+if (window.ResizeObserver) new ResizeObserver(onWindowChange).observe(document.documentElement);
 
 (async function start() {
   try {
@@ -787,7 +806,6 @@ addEventListener('resize', () => {
     app.innerHTML = `<div class="empty">BookNest couldn't open its storage on this device.<br><small>${esc(e.message || String(e))}</small></div>`;
     return;
   }
-  lastWide = window.innerWidth >= 600;
   applyAppearance();
   applyLook();
   window.__bnRender = render;
