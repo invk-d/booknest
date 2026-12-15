@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { importFiles, expandSources } from './importer.js';
 import { makeBackup, saveBackup, readBackup, restoreBackup } from './backup.js';
 import { openReader } from './reader.js';
+import { secondsToday, syncSettings, setSyncSettings, sync } from './readtime.js';
 import { esc, ICON, toast, actionSheet, askText, confirmDialog, onLongPress, setThemeColor } from './ui.js';
 
 const pref = (k, d) => { try { const v = localStorage.getItem('booknest.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
@@ -652,6 +653,11 @@ const HOWTO = [
   ['phone', 'Home Screen and offline', `<p>In Safari, tap <b>Share → Add to Home Screen</b> to use BookNest like an app. Your books are stored on this device and work offline. Add books from the Home Screen app, not a Safari tab; iPhone keeps their storage separate.</p>`],
 ];
 
+function fmtReading(sec) {
+  const m = Math.floor(sec / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
 function openSettings() {
   const wrap = document.createElement('div');
   wrap.className = 'settings-wrap';
@@ -678,6 +684,14 @@ function openSettings() {
             `<button class="swatch" data-accent="${id}" aria-pressed="${id === acc}" style="--c:${document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches) ? dark : light}"><i></i>${name}</button>`).join('')}</div></div>
         </div>
 
+        <div class="sec-h">Reading Time</div>
+        <div class="group">
+          <div class="set-row"><span class="grow">Today</span><span style="color:var(--muted)">${fmtReading(secondsToday())}</span></div>
+          ${syncSettings() ? `<button class="set-row" data-set="syncnow">Sync Now</button>
+          <button class="set-row" data-set="syncoff">Turn Off Widget Sync</button>` : `<button class="set-row" data-set="syncon">Set Up Widget Sync…</button>`}
+        </div>
+        <p class="foot">Counts only while a book is open and on screen. After 5 minutes with no page turn or tap, counting pauses until you touch the page again.${syncSettings() ? ' Widget sync is on.' : ''}</p>
+
         <div class="sec-h">How to Use</div>
         <div class="group howto">${HOWTO.map(([icon, title, body]) => `<details><summary>${ICON[icon].includes('class="folder-ic"') ? ICON[icon] : ICON[icon].replace('<svg', '<svg class="folder-ic"')}<span>${title}</span></summary><div class="hbody">${body}</div></details>`).join('')}</div>
         <p class="set-foot">BookNest</p>
@@ -685,6 +699,23 @@ function openSettings() {
     wrap.querySelector('#setDone').onclick = close;
     wrap.querySelector('[data-set="backup"]').onclick = () => { close(); backUp(); };
     wrap.querySelector('[data-set="restore"]').onclick = () => { restoreInput.click(); close(); };
+    const on = wrap.querySelector('[data-set="syncon"]');
+    if (on) on.onclick = async () => {
+      const url = await askText('Worker address (https://…workers.dev)', '', 'Next', 'url');
+      if (!url) return;
+      if (!/^https:\/\/[^\s/]+/.test(url)) { toast('The address must start with https://', 4000); return; }
+      const key = await askText('Write key (the WRITE_KEY you set in Cloudflare)', '', 'Save', 'password');
+      if (!key) return;
+      setSyncSettings({ url: url.trim(), key });
+      const r = await sync();
+      if (!r.ok) setSyncSettings(null);
+      toast(r.ok ? 'Widget sync is on' : r.reason === 'key' ? 'The Worker refused the key. Sync is off.' : `Couldn’t reach the Worker (${r.reason}). Sync is off.`, 4500);
+      keepOpen();
+    };
+    const now = wrap.querySelector('[data-set="syncnow"]');
+    if (now) now.onclick = async () => { const r = await sync(); toast(r.ok ? 'Synced' : r.reason === 'key' ? 'The Worker refused the key' : `Couldn’t sync (${r.reason})`); };
+    const off = wrap.querySelector('[data-set="syncoff"]');
+    if (off) off.onclick = () => { setSyncSettings(null); toast('Widget sync is off'); keepOpen(); };
     wrap.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { S.appearance = b.dataset.look; setPref('appearance', S.appearance); applyAppearance(); keepOpen(); });
     wrap.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { setPref('uiScale', +b.dataset.size); applyLook(); keepOpen(); });
     wrap.querySelectorAll('[data-accent]').forEach(b => b.onclick = () => { setPref('accent', b.dataset.accent); applyLook(); keepOpen(); });

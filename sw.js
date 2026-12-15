@@ -1,6 +1,6 @@
 // Offline support: the app's own files are cached so BookNest opens without a connection.
 // Bump VERSION whenever any of these files change, so phones pick up the update.
-const VERSION = 'booknest-v48';
+const VERSION = 'booknest-v49';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './js/fonts.js',
   './js/importer.js',
   './js/reader.js',
+  './js/readtime.js',
   './js/textbook.js',
   './js/ui.js',
   './vendor/jszip.min.js',
