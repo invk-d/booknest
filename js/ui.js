@@ -87,12 +87,12 @@ export function actionSheet(title, items) {
 }
 
 /** Simple text-entry dialog. Resolves to the entered text, or null if cancelled. */
-export function askText(title, initial = '', okLabel = 'Save') {
+export function askText(title, initial = '', okLabel = 'Save', type = 'text') {
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dlg-wrap';
     wrap.innerHTML = `<form class="dlg"><b>${esc(title)}</b>
-      <input id="dlgInput" type="text" value="${esc(initial)}" autocomplete="off" aria-label="${esc(title)}">
+      <input id="dlgInput" type="${type === 'password' ? 'password' : type === 'url' ? 'url' : 'text'}" value="${esc(initial)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${esc(title)}">
       <div class="dlg-btns"><button type="button" class="dlg-cancel">Cancel</button><button type="submit" class="dlg-ok">${esc(okLabel)}</button></div></form>`;
     const input = wrap.querySelector('input');
     const done = v => { wrap.remove(); resolve(v); };

@@ -7,6 +7,7 @@ import { ENGINE_SOURCE } from './engine.js';
 import { bookFlip } from './flip.js';
 import { fontFaceCSS } from './fonts.js';
 import { esc, ICON, setThemeColor, toast, confirmDialog } from './ui.js';
+import { startReading, readingActivity, stopReading } from './readtime.js';
 
 export const THEMES = {
   light: { bg: '#ffffff', fg: '#1c1c1e', link: '#3a3a3c', textLink: '#0a60d0', label: 'Light' },
@@ -203,6 +204,7 @@ export async function openReader(record, { onClose, onProgress }) {
 
   window.__booknest = msg => {
     if (R.closed) return;
+    readingActivity();
     if (msg.type === 'position') {
       R.offset = msg.offset; R.page = msg.page; R.pageCount = msg.pageCount; R.chapterFrac = msg.fraction;
       // The last page of the last chapter always counts as 100% (and so as finished).
@@ -353,6 +355,7 @@ export async function openReader(record, { onClose, onProgress }) {
   }
 
   function onKey(e) {
+    readingActivity();
     if (R.sheet) { if (e.key === 'Escape') closeSheet(); return; }
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
@@ -612,6 +615,7 @@ export async function openReader(record, { onClose, onProgress }) {
   function close() {
     if (R.closed) return;
     persist(true);
+    stopReading();
     R.closed = true;
     clearTimeout(R.hideTimer);
     ro.disconnect();
@@ -642,6 +646,10 @@ export async function openReader(record, { onClose, onProgress }) {
   slider.onchange = () => seek(slider.value / 1000);
   document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onVis);
+
+  // Reading time: starts with the book; any touch, key (see onKey) or page move counts as still reading.
+  startReading();
+  root.addEventListener('pointerdown', readingActivity);
 
   // PDF taps/swipes (the iframe engine reports its own)
   let px = null, py = null, pt = 0;

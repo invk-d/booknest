@@ -47,6 +47,20 @@ To recover, tap **⋯ (Settings) → Restore from Backup…** (or **Restore from
 ## Add it to your iPhone Home Screen
 Open that address in **Safari**, tap **Share**, then tap **Add to Home Screen**.
 
+## Reading time and the widget
+BookNest counts how long you read: only while a book is open and on screen, and it pauses after 5 minutes with no page turn, scroll or tap. Today's total is in **Settings → Reading Time**.
+
+To show it in the Claude Home Screen widget, BookNest sends its daily totals to a small Cloudflare Worker of your own (`worker/booknest-stats.js`). Set it up once, in a browser:
+1. Sign in at **dash.cloudflare.com** (a free account is enough).
+2. **Storage & Databases → Workers KV → Create**: name it `booknest-stats`.
+3. **Compute → Workers & Pages → Create → Start with Hello World**, name it `booknest-stats`, tap **Deploy**, then **Edit code**. Replace all the code with the contents of `worker/booknest-stats.js` and tap **Deploy**.
+4. In the Worker, **Settings → Bindings → Add → KV namespace**: variable name `STATS`, namespace `booknest-stats`.
+5. **Settings → Variables and Secrets → Add**: type **Secret**, name `WRITE_KEY`, value any long random text you make up. Keep a copy somewhere private.
+6. Copy the Worker's address (`https://booknest-stats.<your-subdomain>.workers.dev`).
+7. In BookNest on your iPhone: **Settings → Set Up Widget Sync…**, paste the address, then the write key.
+
+The widget reads `/stats`, which is public: anyone with the address can see your daily minutes, nothing else. Only BookNest with the write key can add time. The key stays on your device and is not in backups. If you share BookNest, other people's reading time goes nowhere unless they set up a Worker of their own.
+
 ## Notes
 - Add books from inside the Home Screen app, not from a Safari tab. iOS keeps the storage for the two separate.
 - When you change any app file, bump `VERSION` in `sw.js` so phones pick up the update.
